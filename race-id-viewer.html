@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI競馬予測 NextGen</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: white;
+      padding: 30px;
+      border-radius: 15px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      text-align: center;
+    }
+
+    h1 {
+      color: #667eea;
+      font-size: 2.5em;
+      margin-bottom: 10px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: center;
+      gap: 30px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .stat-item {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 2em;
+      font-weight: bold;
+      color: #667eea;
+    }
+
+    .stat-label {
+      color: #666;
+      font-size: 0.9em;
+    }
+
+    .card {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      margin-bottom: 20px;
+      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .input-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 15px;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 1rem;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+
+    button {
+      padding: 15px 30px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background: #5568d3;
+    }
+
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #10b981;
+      width: 100%;
+    }
+
+    .btn-secondary:hover {
+      background: #059669;
+    }
+
+    .status-message {
+      padding: 15px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .status-loading {
+      background: #dbeafe;
+      color: #1e40af;
+      text-align: center;
+    }
+
+    .status-error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(37, 99, 235, 0.3);
+      border-radius: 50%;
+      border-top-color: #2563eb;
+      animation: spin 1s linear infinite;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .race-header {
+      margin-bottom: 20px;
+      padding-bottom: 15px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    .race-header h2 {
+      color: #333;
+      margin-bottom: 5px;
+    }
+
+    .race-meta {
+      color: #666;
+    }
+
+    .top-picks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 15px;
+      margin: 20px 0;
+    }
+
+    .pick-card {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      border-radius: 15px;
+      text-align: center;
+    }
+
+    .pick-card.rank-1 {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    }
+
+    .pick-card.rank-2 {
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    }
+
+    .pick-card.rank-3 {
+      background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+    }
+
+    .pick-badge {
+      background: rgba(255, 255, 255, 0.3);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5em;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .score-display {
+      font-size: 2.5em;
+      font-weight: bold;
+      margin: 10px 0;
+    }
+
+    .horse-name {
+      font-size: 1.2em;
+      font-weight: bold;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+
+    th,
+    td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    th {
+      background: #f5f5f5;
+      font-weight: bold;
+    }
+
+    tr:hover {
+      background: #f9f9f9;
+    }
+
+    .mark {
+      font-size: 1.5em;
+      font-weight: bold;
+    }
+
+    .mark-1 {
+      color: #ef4444;
+    }
+
+    .mark-2 {
+      color: #3b82f6;
+    }
+
+    .mark-3 {
+      color: #10b981;
+    }
+
+    .score-bar-bg {
+      background: #e0e0e0;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      flex: 1;
+    }
+
+    .score-bar-fill {
+      background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+      height: 100%;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+    }
+
+    .modal.show {
+      display: block;
+    }
+
+    .modal-content {
+      background-color: white;
+      margin: 5% auto;
+      padding: 30px;
+      border-radius: 15px;
+      width: 90%;
+      max-width: 800px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+
+    .close-btn {
+      color: #aaa;
+      float: right;
+      font-size: 28px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .close-btn:hover {
+      color: black;
+    }
+
+    .race-list-group {
+      margin-bottom: 25px;
+    }
+
+    .race-list-date {
+      font-size: 1.2em;
+      font-weight: bold;
+      color: #667eea;
+      margin-bottom: 10px;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #667eea;
+    }
+
+    .race-list-items {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 10px;
+    }
+
+    .race-item {
+      background: #f5f5f5;
+      padding: 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 2px solid transparent;
+    }
+
+    .race-item:hover {
+      background: #e8eaf6;
+      border-color: #667eea;
+      transform: translateY(-2px);
+    }
+
+    .race-item-name {
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .race-item-meta {
+      font-size: 0.85em;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <h1>🏇 AI競馬予測 NextGen</h1>
+      <p>最新の機械学習モデルによる高精度なレース予測</p>
+      <div class="stats">
+        <div class="stat-item">
+          <div class="stat-value">60.7%</div>
+          <div class="stat-label">1着的中率</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">81.2%</div>
+          <div class="stat-label">3着以内的中率</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">29,302</div>
+          <div class="stat-label">学習データ数</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="input-group">
+        <input type="text" id="raceInput" placeholder="レースID または netkeibaのURL (shutuba.html / shutuba_past.html)">
+        <button id="predictBtn" onclick="handlePredict()">予測開始</button>
+      </div>
+      <button class="btn-secondary" onclick="loadRaceList()">📅 今週のレース一覧を取得</button>
+      <div style="margin-top: 10px; font-size: 0.9em; color: #666;">
+        💡 より精度の高い予測には、馬柱付き出馬表（shutuba_past.html）のURLを使用してください
+      </div>
+    </div>
+
+    <div id="raceListModal" class="modal">
+      <div class="modal-content">
+        <span class="close-btn" onclick="closeRaceList()">&times;</span>
+        <h2>📅 今週の開催レース</h2>
+        <div id="raceListContainer">
+          <div class="spinner"></div> 読み込み中...
+        </div>
+      </div>
+    </div>
+
+    <div id="statusArea" class="status-message"></div>
+
+    <div id="resultsArea" class="hidden">
+      <div class="card">
+        <div class="race-header">
+          <h2 id="raceName">レース名</h2>
+          <div class="race-meta" id="raceMeta"></div>
+        </div>
+
+        <h3>🏆 AI推奨馬トップ3</h3>
+        <div class="top-picks" id="topPicks"></div>
+
+        <h3>📊 全頭予測詳細</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>順位</th>
+              <th>印</th>
+              <th>馬番</th>
+              <th>馬名</th>
+              <th>人気</th>
+              <th>AIスコア</th>
+              <th>信頼度</th>
+              <th>騎手</th>
+              <th>調教師</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function setInput(val) {
+      $('raceInput').value = val;
+    }
+
+    function showStatus(type, message) {
+      const el = $('statusArea');
+      el.className = `status-message status-${type}`;
+      el.style.display = 'block';
+      if (type === 'loading') {
+        el.innerHTML = `<div class="spinner"></div> ${message}`;
+      } else {
+        el.innerHTML = message;
+      }
+    }
+
+    function hideStatus() {
+      $('statusArea').style.display = 'none';
+    }
+
+    async function handlePredict() {
+      const input = $('raceInput').value.trim();
+      if (!input) {
+        showStatus('error', '⚠️ レースIDまたはURLを入力してください');
+        return;
+      }
+
+      hideStatus();
+      $('resultsArea').classList.add('hidden');
+      $('predictBtn').disabled = true;
+      showStatus('loading', 'レースデータを取得し、AIモデルで解析中...');
+
+      try {
+        const fetchRes = await fetch('/api/fetch-race', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: input })
+        });
+
+        const fetchData = await fetchRes.json();
+        if (!fetchData.success) {
+          throw new Error(fetchData.error || 'データ取得に失敗しました');
+        }
+
+        const predictRes = await fetch('/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ horses: fetchData.data.horses })
+        });
+
+        const predictData = await predictRes.json();
+        if (!predictData.success) {
+          throw new Error(predictData.error || '予測に失敗しました');
+        }
+
+        renderResults(fetchData.data, predictData.predictions);
+        hideStatus();
+        $('resultsArea').classList.remove('hidden');
+
+      } catch (err) {
+        showStatus('error', `❌ エラー: ${err.message}`);
+      } finally {
+        $('predictBtn').disabled = false;
+      }
+    }
+
+    function renderResults(raceData, predictions) {
+      $('raceName').textContent = raceData.raceInfo.raceName || `レース ${raceData.raceId}`;
+      $('raceMeta').textContent = `${raceData.raceInfo.date || ''} ${raceData.venueName || ''} ${raceData.raceInfo.distance || ''} ${raceData.raceInfo.surface || ''} (${raceData.raceInfo.condition || ''})`;
+
+      const top3 = predictions.slice(0, 3);
+      $('topPicks').innerHTML = top3.map((p, i) => `
+        <div class="pick-card rank-${i + 1}">
+          <div class="pick-badge">${i + 1}</div>
+          <div class="score-display">${p.confidence}</div>
+          <div class="horse-name">${p.horseName}</div>
+          <div>馬番 ${p.horseNumber} / 人気 ${p.popularity}</div>
+        </div>
+      `).join('');
+
+      $('resultsBody').innerHTML = predictions.map((p, i) => {
+        const markClass = i === 0 ? 'mark-1' : i === 1 ? 'mark-2' : i === 2 ? 'mark-3' : '';
+        const markSymbol = i === 0 ? '◎' : i === 1 ? '○' : i === 2 ? '▲' : '';
+        return `
+          <tr>
+            <td>${p.rank}</td>
+            <td><span class="mark ${markClass}">${markSymbol}</span></td>
+            <td>${p.horseNumber}</td>
+            <td style="font-weight: bold;">${p.horseName}</td>
+            <td>${p.popularity}</td>
+            <td>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span>${p.aiScore}</span>
+                <div class="score-bar-bg">
+                  <div class="score-bar-fill" style="width: ${Math.min(100, parseFloat(p.confidence))}%"></div>
+                </div>
+              </div>
+            </td>
+            <td>${p.confidence}</td>
+            <td>${p.details.jockey}</td>
+            <td>${p.details.trainer}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadRaceList() {
+      $('raceListModal').classList.add('show');
+      $('raceListContainer').innerHTML = '<div class="spinner"></div> レース一覧を読み込み中...';
+
+      try {
+        const res = await fetch('/api/race-list');
+        const result = await res.json();
+        if (!result.success) throw new Error(result.error);
+        renderRaceList(result.data);
+      } catch (err) {
+        $('raceListContainer').innerHTML = `<div style="color:red">エラー: ${err.message}</div>`;
+      }
+    }
+
+    function closeRaceList() {
+      $('raceListModal').classList.remove('show');
+    }
+
+    function renderRaceList(races) {
+      if (races.length === 0) {
+        $('raceListContainer').innerHTML = '開催予定のレースが見つかりませんでした。';
+        return;
+      }
+
+      const grouped = {};
+      races.forEach(race => {
+        const key = `${race.dateDisplay} - ${race.venue}`;
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(race);
+      });
+
+      let html = '';
+      for (const [groupName, groupRaces] of Object.entries(grouped)) {
+        html += `
+          <div class="race-list-group">
+            <div class="race-list-date">${groupName}</div>
+            <div class="race-list-items">
+              ${groupRaces.map(race => `
+                <div class="race-item" onclick="selectRace('${race.raceId}')">
+                  <div class="race-item-name">${race.raceName}</div>
+                  <div class="race-item-meta">${race.raceData || ''}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+      $('raceListContainer').innerHTML = html;
+    }
+
+    function selectRace(raceId) {
+      const url = `https://race.netkeiba.com/race/shutuba_past.html?race_id=${raceId}`;
+      setInput(url);
+      closeRaceList();
+      handlePredict();
+    }
+
+    $('raceInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') handlePredict();
+    });
+  </script>
+</body>
+
+</html>
