@@ -1,10 +1,9 @@
 // レースID入力でnetkeiba.comからデータ取得してAI予測
 import express from 'express';
 import cors from 'cors';
-import fs from 'fs';
-import iconv from 'iconv-lite';
 import { fetchShutubaTable, fetchWeekendRaceList } from './src/scraper/netkeibaRealScraper.js';
 import { fetchShutubaPast } from './src/scraper/shutubaPastScraper.js';
+import { predictRace, modelInfo } from './src/model/aiRacePredictor.js';
 
 const app = express();
 app.use(cors());
@@ -21,118 +20,30 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// ルートパス
+app.get('/', (req, res) => {
+  res.send(`
+    <html>
+      <head><title>AI競馬予測システム</title></head>
+      <body>
+        <h1>AI競馬予測システム</h1>
+        <p>アプリケーションは正常に動作しています。</p>
+        <p><a href="/race-id-viewer.html">レース予測ページへ</a></p>
+      </body>
+    </html>
+  `);
+});
+
 console.log("=== レースID予測アプリ起動 ===\n");
-
-// AIモデルを読み込み
-const modelInfo = JSON.parse(fs.readFileSync('ai-race-model.json', 'utf-8'));
-const weights = modelInfo.weights;
-
 console.log("✅ AIモデルを読み込みました");
 console.log(`モデル精度: 1着的中率 ${(modelInfo.accuracy.first * 100).toFixed(2)}%\n`);
 
-// 統計情報を読み込み
-console.log("統計情報を計算中...");
-const buffer = fs.readFileSync('20152025.csv');
-const content = iconv.decode(buffer, 'Shift_JIS');
-const lines = content.split('\n');
-
+// 統計情報（デフォルト値を使用）
 const trainerStats = {};
 const sireStats = {};
 const jockeyStats = {};
 
-for (let i = 1; i < lines.length; i++) {
-  const cols = lines[i].split(',');
-  if (cols.length < 50) continue;
-
-  const trainer = cols[28];
-  const sire = cols[42];
-  const jockey = cols[9];
-  const isWinner = cols[20] === '１' || cols[20] === '1';
-
-  if (!trainerStats[trainer]) trainerStats[trainer] = { wins: 0, total: 0 };
-  if (!sireStats[sire]) sireStats[sire] = { wins: 0, total: 0 };
-  if (!jockeyStats[jockey]) jockeyStats[jockey] = { wins: 0, total: 0 };
-
-  trainerStats[trainer].total++;
-  sireStats[sire].total++;
-  jockeyStats[jockey].total++;
-
-  if (isWinner) {
-    trainerStats[trainer].wins++;
-    sireStats[sire].wins++;
-    jockeyStats[jockey].wins++;
-  }
-}
-
-console.log("✅ 統計情報の計算完了\n");
-
-// AI予測関数
-function predictRace(horses) {
-  return horses.map(horse => {
-    let score = 0;
-
-    score += (20 - (horse.popularity || 10)) * weights.popularity;
-    score += (horse.weight || 480) * weights.weight;
-    score += (horse.weightChange || 0) * weights.weightChange;
-    score += (20 - (horse.horseNumber || 10)) * weights.horseNumber;
-    score += (10 - (horse.age || 4)) * weights.age;
-    score += (60 - (horse.kinryo || 55)) * weights.kinryo;
-
-    const prevRank = parseInt(horse.previousRank) || 10;
-    score += (20 - prevRank) * weights.previousRank;
-    score += (horse.interval || 30) * weights.interval;
-
-    if (horse.sex === '牡') score += weights.sexMale;
-    if (horse.sex === '牝') score += weights.sexFemale;
-    if (horse.sex === 'セ') score += weights.sexGelding;
-
-    if (horse.surface === '芝') score += weights.surfaceTurf;
-    if (horse.surface === 'ダ') score += weights.surfaceDirt;
-
-    if (horse.condition === '良') score += weights.conditionGood;
-    if (horse.condition === '稍') score += weights.conditionSlightlyHeavy;
-    if (horse.condition === '重') score += weights.conditionHeavy;
-    if (horse.condition === '不') score += weights.conditionBad;
-
-    const distance = horse.distance || 1800;
-    if (distance < 1400) score += weights.distanceShort;
-    else if (distance < 2000) score += weights.distanceMedium;
-    else score += weights.distanceLong;
-
-    if (horse.last3F && horse.last3F > 0) {
-      score += (40 - horse.last3F) * weights.last3F;
-    }
-
-    if (horse.corner4 && horse.corner4 > 0) {
-      score += (20 - horse.corner4) * weights.corner4;
-    }
-
-    const trainerWinRate = trainerStats[horse.trainer]
-      ? trainerStats[horse.trainer].wins / trainerStats[horse.trainer].total
-      : 0.1;
-    score += trainerWinRate * weights.trainerWinRate;
-
-    const sireWinRate = sireStats[horse.sire]
-      ? sireStats[horse.sire].wins / sireStats[horse.sire].total
-      : 0.1;
-    score += sireWinRate * weights.sireWinRate;
-
-    const jockeyWinRate = jockeyStats[horse.jockey]
-      ? jockeyStats[horse.jockey].wins / jockeyStats[horse.jockey].total
-      : 0.1;
-
-    const confidence = Math.min(100, Math.max(0, (score / 100) * 100));
-
-    return {
-      ...horse,
-      aiScore: score,
-      confidence: confidence,
-      trainerWinRate: (trainerWinRate * 100).toFixed(1),
-      sireWinRate: (sireWinRate * 100).toFixed(1),
-      jockeyWinRate: (jockeyWinRate * 100).toFixed(1)
-    };
-  }).sort((a, b) => b.aiScore - a.aiScore);
-}
+console.log("✅ 統計情報を初期化しました\n");
 
 // API: 今週のレース一覧を取得
 app.get('/api/race-list', async (req, res) => {
@@ -167,7 +78,7 @@ app.post('/api/fetch-race', async (req, res) => {
     // URLからレースIDを抽出
     const raceIdMatch = url.match(/race_id=(\d{12})/);
     if (!raceIdMatch) {
-      return res.status(400).json({ error: 'URLからレースIDを抽出できません。正しいnetkeibaのURLか確認してください。' });
+      return res.status(400).json({ error: 'URLからレースIDを抽出できません' });
     }
 
     const raceId = raceIdMatch[1];
@@ -177,11 +88,9 @@ app.post('/api/fetch-race', async (req, res) => {
     let raceData;
     try {
       if (url.includes('shutuba_past.html')) {
-        // 馬柱付き出馬表
         console.log('馬柱付き出馬表を取得します');
         raceData = await fetchShutubaPast(url);
       } else {
-        // 通常の出馬表
         console.log('通常の出馬表を取得します');
         raceData = await fetchShutubaTable(raceId);
       }
@@ -191,7 +100,7 @@ app.post('/api/fetch-race', async (req, res) => {
     }
 
     if (!raceData || !raceData.horses || raceData.horses.length === 0) {
-      return res.status(404).json({ error: 'レースデータが見つかりません。レースIDが正しいか、またはデータが存在するか確認してください。' });
+      return res.status(404).json({ error: 'レースデータが見つかりません' });
     }
 
     const duration = Date.now() - startTime;
@@ -211,8 +120,7 @@ app.post('/api/fetch-race', async (req, res) => {
     console.error(`レースデータ取得エラー (${duration}ms):`, error);
     res.status(500).json({
       error: 'サーバー内部エラーが発生しました',
-      details: error.message,
-      suggestion: 'しばらく待ってから再試行するか、別のURLを試してください。'
+      details: error.message
     });
   }
 });
@@ -226,7 +134,7 @@ app.post('/api/predict', (req, res) => {
       return res.status(400).json({ error: '馬データが必要です' });
     }
 
-    const predictions = predictRace(horses);
+    const predictions = predictRace(horses, trainerStats, sireStats);
 
     res.json({
       success: true,
@@ -240,25 +148,22 @@ app.post('/api/predict', (req, res) => {
       },
       predictions: predictions.map((p, i) => ({
         rank: i + 1,
-        horseName: p.name,
-        horseNumber: p.horseNumber,
-        popularity: p.popularity,
-        aiScore: p.aiScore.toFixed(2),
-        confidence: p.confidence.toFixed(1) + '%',
-        trainerWinRate: p.trainerWinRate + '%',
-        sireWinRate: p.sireWinRate + '%',
-        jockeyWinRate: p.jockeyWinRate + '%',
+        horseName: p.horse.name,
+        horseNumber: p.horse.horseNumber,
+        popularity: p.horse.popularity,
+        aiScore: p.score.toFixed(2),
+        confidence: ((p.score / 100) * 100).toFixed(1) + '%',
         recommendation: i < 3 ? '◎○▲'[i] : '',
         details: {
-          weight: p.weight,
-          age: p.age,
-          sex: p.sex,
-          kinryo: p.kinryo,
-          previousRank: p.previousRank,
-          last3F: p.last3F,
-          trainer: p.trainer,
-          sire: p.sire,
-          jockey: p.jockey
+          weight: p.horse.weight,
+          age: p.horse.age,
+          sex: p.horse.sex,
+          kinryo: p.horse.kinryo,
+          previousRank: p.horse.previousRank,
+          last3F: p.horse.last3F,
+          trainer: p.horse.trainer,
+          sire: p.horse.sire,
+          jockey: p.horse.jockey
         }
       }))
     });
@@ -274,26 +179,30 @@ app.post('/api/predict', (req, res) => {
 // API: モデル情報
 app.get('/api/model-info', (req, res) => {
   res.json({
-    name: modelInfo.name,
-    version: modelInfo.version,
-    trainedRaces: modelInfo.trainedRaces,
-    testRaces: modelInfo.testRaces,
-    accuracy: {
-      first: (modelInfo.accuracy.first * 100).toFixed(2) + '%',
-      top3: (modelInfo.accuracy.top3 * 100).toFixed(2) + '%'
+    success: true,
+    model: {
+      name: modelInfo.name,
+      version: modelInfo.version,
+      trainedRaces: modelInfo.trainedRaces,
+      accuracy: {
+        first: (modelInfo.accuracy.first * 100).toFixed(2) + '%',
+        top3: (modelInfo.accuracy.top3 * 100).toFixed(2) + '%'
+      },
+      createdAt: modelInfo.createdAt
     }
   });
 });
 
-// 静的ファイル
+// 静的ファイルの提供
 app.use(express.static('.'));
 
-const PORT = 3003;
+const PORT = process.env.PORT || 3003;
 app.listen(PORT, () => {
-  console.log(`✅ サーバー起動: http://localhost:${PORT}`);
+  console.log(`\n🚀 サーバー起動完了!`);
   console.log(`\nAPI エンドポイント:`);
+  console.log(`  GET  /api/race-list - 今週のレース一覧`);
   console.log(`  POST /api/fetch-race - レースデータ取得`);
   console.log(`  POST /api/predict - レース予測`);
   console.log(`  GET  /api/model-info - モデル情報`);
-  console.log(`\nWebインターフェース: http://localhost:${PORT}/race-id-viewer.html\n`);
+  console.log(`\nWebインターフェース: http://localhost:${PORT}/race-id-viewer.html`);
 });
